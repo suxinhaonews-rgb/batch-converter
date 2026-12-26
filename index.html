@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>批量格式转换工坊 · 图片 / 视频 批量转换</title>
+<script src="https://fastly.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+  :root{
+    --bg:#0d1220; --bg2:#131a2e; --card:#182138; --card2:#1f2a47;
+    --line:#2a375c; --text:#e8ecf7; --muted:#9aa6c7; --accent:#7c6cff; --accent2:#22d3ee;
+    --ok:#34d399; --warn:#fbbf24; --err:#f87171; --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--text);font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5}
+  body{min-height:100vh;background:radial-gradient(1200px 600px at 80% -10%,rgba(124,108,255,.18),transparent 60%),radial-gradient(900px 500px at -10% 20%,rgba(34,211,238,.12),transparent 55%),var(--bg)}
+  /* ===== Header (sticky, not fixed) ===== */
+  header.site-header{position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);background:rgba(13,18,32,.82);border-bottom:1px solid var(--line)}
+  .header-inner{max-width:1080px;margin:0 auto;padding:14px 22px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+  .brand h1{font-size:18px;font-weight:700;letter-spacing:.5px}
+  .brand p{font-size:12px;color:var(--muted)}
+  .badges{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .badge{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:4px 12px;background:var(--card)}
+  .badge b{color:var(--accent2);font-weight:600}
+  /* ===== Layout ===== */
+  main{max-width:1080px;margin:0 auto;padding:22px}
+  .tabs{display:flex;gap:10px;margin-bottom:16px}
+  .tab-btn{flex:1;max-width:220px;padding:12px 18px;border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:12px;cursor:pointer;font-size:15px;font-weight:600;transition:.15s}
+  .tab-btn.active{background:linear-gradient(135deg,rgba(124,108,255,.25),rgba(34,211,238,.15));color:var(--text);border-color:var(--accent)}
+  .panel{display:none}
+  .panel.active{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px}
+  /* ===== Dropzone ===== */
+  .dz{border:2px dashed var(--line);border-radius:var(--radius);padding:34px 20px;text-align:center;cursor:pointer;transition:.15s;background:var(--bg2)}
+  .dz:hover,.dz.over{border-color:var(--accent);background:rgba(124,108,255,.07)}
+  .dz .dz-icon{font-size:38px;margin-bottom:8px}
+  .dz .dz-title{font-size:16px;font-weight:600;margin-bottom:6px}
+  .dz .dz-hint{font-size:12.5px;color:var(--muted)}
+  .dz .dz-btn{display:inline-block;margin-top:12px;padding:8px 20px;border-radius:999px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-size:13.5px;font-weight:600}
+  /* ===== Toolbar ===== */
+  .toolbar{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field label{font-size:12px;color:var(--muted)}
+  select,input[type=range]{accent-color:var(--accent)}
+  select{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13.5px;min-width:150px}
+  .range-wrap{display:flex;align-items:center;gap:10px}
+  .range-val{font-size:12.5px;color:var(--accent2);min-width:44px;text-align:right}
+  .spacer{flex:1}
+  .btn{border:none;border-radius:10px;padding:10px 18px;font-size:13.5px;font-weight:600;cursor:pointer;transition:.15s}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+  .btn-ghost{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+  .btn-danger{background:transparent;color:var(--err);border:1px solid var(--err)}
+  /* ===== Stats ===== */
+  .stats{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);padding:4px 4px 12px}
+  .stats b{color:var(--text)}
+  /* ===== List ===== */
+  .list-head,.row{display:grid;grid-template-columns:52px 1fr 130px 110px 150px 86px;gap:10px;align-items:center;padding:10px 12px;border-radius:10px}
+  .list-head{font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:8px}
+  .row{background:var(--bg2);border:1px solid var(--line);margin-bottom:8px}
+  .row:hover{border-color:#3a4a78}
+  .thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;background:#0a0f1c;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:20px}
+  .meta{min-width:0}
+  .meta .name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta .sub{font-size:12px;color:var(--muted)}
+  .fmt{font-size:12px;text-align:center;background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:4px 6px;color:var(--accent2)}
+  .status{font-size:12px}
+  .status.queued{color:var(--muted)}
+  .status.working{color:var(--warn)}
+  .status.done{color:var(--ok)}
+  .status.error{color:var(--err)}
+  .pbar{height:6px;border-radius:999px;background:#0a0f1c;overflow:hidden}
+  .pbar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:999px;transition:width .25s}
+  .row-actions{display:flex;gap:6px;justify-content:flex-end}
+  .mini{padding:5px 10px;font-size:12px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--text);cursor:pointer}
+  .mini:hover{border-color:var(--accent)}
+  .mini:disabled{opacity:.4;cursor:not-allowed}
+  .empty{text-align:center;color:var(--muted);padding:36px 10px;font-size:13.5px;border:1px dashed var(--line);border-radius:var(--radius)}
+  /* ===== Toast / footer ===== */
+  #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);padding:10px 18px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:50}
+  #toast.show{opacity:1}
+  footer{max-width:1080px;margin:0 auto;padding:10px 22px 40px;color:var(--muted);font-size:12.5px}
+  footer .note{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:12px}
+  footer h3{font-size:13.5px;color:var(--text);margin-bottom:8px}
+  footer ul{padding-left:18px}
+  footer li{margin:4px 0}
+  .tag{display:inline-block;background:var(--card2);border:1px solid var(--line);border-radius:6px;padding:1px 8px;margin:2px 3px 2px 0;font-size:12px}
+  @media(max-width:760px){
+    .list-head{display:none}
+    .row{grid-template-columns:44px 1fr auto;grid-template-areas:"thumb meta actions" "thumb sub sub";row-gap:4px}
+    .thumb{grid-area:thumb}
+    .meta{grid-area:meta}
+    .meta .sub{grid-area:sub}
+    .fmt,.status,.pbar{display:none}
+    .row-actions{grid-area:actions}
+  }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="header-inner">
+    <div class="logo">⚡</div>
+    <div class="brand">
+      <h1>批量格式转换工坊</h1>
+      <p>图片 / 视频 批量转换 · 拖入即转 · 不限文件数量</p>
+    </div>
+    <div class="badges">
+      <span class="badge"><b>本地处理</b> 文件不上传服务器</span>
+      <span class="badge"><b>免费不限量</b> 无文件个数上限</span>
+      <span class="badge"><b>批量打包</b> 一键 ZIP 下载</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ===== Tabs ===== -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="image">🖼️ 图片批量转换</button>
+    <button class="tab-btn" data-tab="video">🎬 视频批量转换</button>
+  </div>
+
+  <!-- ===== Panel: Image ===== -->
+  <section class="panel active" id="panel-image">
+    <div class="card">
+      <div class="dz" id="dzImage">
+        <div class="dz-icon">📁</div>
+        <div class="dz-title">拖拽图片到此处，或点击选择文件</div>
+        <div class="dz-hint">支持一次拖入 / 选择几百上千张：常见位图（PNG · JPG · WEBP · GIF · BMP · AVIF · SVG）+ 相机 RAW（NEF · CR2 / CR3 · ARW · DNG · RAF · ORF · RW2 · PEF 等）；输出 PNG / JPG / WEBP。RAW 首次解码自动加载约 3.5MB 本地引擎。</div>
+        <span class="dz-btn">选择图片（可多选）</span>
+      </div>
+      <input type="file" id="imgInput" accept="image/*,.nef,.nrw,.cr2,.cr3,.crw,.arw,.srw,.sr2,.srf,.dng,.rw2,.pef,.orf,.raf,.kdc,.erf,.mrw,.x3f" multiple hidden>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="field">
+          <label>目标格式</label>
+          <select id="imgFormat">
+            <option value="jpg">JPG（通用兼容、体积小）</option>
+            <option value="png">PNG（无损、支持透明）</option>
+            <option value="webp">WebP（现代高压缩率）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>画质（JPG / WebP）：<span class="range-val" id="imgQualityVal">0.92</span></label>
+          <div class="range-wrap"><input type="range" id="imgQuality" min="0.3" max="1" step="0.02" value="0.92"></div>
+        </div>
+        <div class="field">
+          <label>尺寸缩放</label>
+          <select id="imgScale">
+            <option value="1">原始尺寸</option>
+            <option value="0.75">缩小至 75%</option>
+            <option value="0.5">缩小至 50%</option>
+            <option value="0.25">缩小至 25%</option>
+          </select>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn btn-primary" id="btnConvertImg">▶ 全部转换</button>
+        <button class="btn btn-ghost" id="btnZipImg">⬇ 打包下载 ZIP</button>
+        <button class="btn btn-danger" id="btnClearImg">清空列表</button>
+      </div>
+      <div class="stats" id="statImg"></div>
+      <div class="list-head">
+        <span>预览</span><span>文件</span><span>目标格式</span><span>进度 / 状态</span><span>输出</span><span>操作</span>
+      </div>
+      <div id="listImg"></div>
+      <div class="empty" id="emptyImg">暂无图片，先添加文件吧</div>
+    </div>
+  </section>
+
+  <!-- ===== Panel: Video ===== -->
+  <section class="panel" id="panel-video">
+    <div class="card">
+      <div class="dz" id="dzVideo">
+        <div class="dz-icon">🎞️</div>
+        <div class="dz-title">拖拽视频到此处，或点击选择文件</div>
+        <div class="dz-hint">支持批量添加 MP4 · WEBM · MOV · MKV · AVI · M4V · FLV · WMV · TS 等；输出 MP4 / WebM / MOV / MKV / AVI / GIF / MP3（提取音频）。首次转换需加载约 32MB 的本地解码引擎（仅下载一次，之后复用）。</div>
+        <span class="dz-btn">选择视频（可多选）</span>
+      </div>
+      <input type="file" id="vidInput" accept="video/*,.mkv,.avi,.flv,.wmv,.ts,.m4v,.mov" multiple hidden>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <div class="field">
+          <label>目标格式</label>
+          <select id="vidFormat">
+            <option value="mp4">MP4（H.264 + AAC，通用兼容）</option>
+            <option value="webm">WebM（VP9 + Opus，高压缩）</option>
+            <option value="mov">MOV（H.264 + AAC，Apple 生态）</option>
+            <option value="mkv">MKV（封装、兼容性广）</option>
+            <option value="avi">AVI（旧设备兼容）</option>
+            <option value="gif">GIF（动图，480px 宽、12fps）</option>
+            <option value="mp3">MP3（仅提取音频）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>压缩质量 CRF（越小越清晰）：<span class="range-val" id="vidCrfVal">23</span></label>
+          <div class="range-wrap"><input type="range" id="vidCrf" min="18" max="32" step="1" value="23"></div>
+        </div>
+        <div class="field">
+          <label>画面缩放</label>
+          <select id="vidScale">
+            <option value="1">原始尺寸</option>
+            <option value="0.75">缩小至 75%</option>
+            <option value="0.5">缩小至 50%</option>
+            <option value="0.25">缩小至 25%</option>
+          </select>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn btn-primary" id="btnConvertVid">▶ 全部转换</button>
+        <button class="btn btn-ghost" id="btnZipVid">⬇ 打包下载 ZIP</button>
+        <button class="btn btn-danger" id="btnClearVid">清空列表</button>
+      </div>
+      <div class="stats" id="statVid"></div>
+      <div class="list-head">
+        <span>预览</span><span>文件</span><span>目标格式</span><span>进度 / 状态</span><span>输出</span><span>操作</span>
+      </div>
+      <div id="listVid"></div>
+      <div class="empty" id="emptyVid">暂无视频，先添加文件吧</div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="note">
+    <h3>工作原理与隐私说明</h3>
+    <ul>
+      <li>所有转换均在你的浏览器本地完成（位图走 Canvas，相机 RAW 走 flashraw WebAssembly，视频走 FFmpeg WebAssembly），<b>文件不会上传到任何服务器</b>，关闭页面即从内存清除。</li>
+      <li>列表<b>没有文件数量上限</b>：任务按顺序逐个转换以保证稳定性；实际可处理总量受设备内存、CPU 与磁盘空间限制，超大视频 / 高像素 RAW 建议分批处理。</li>
+      <li>视频转换为实时编码，速度取决于设备性能；GIF 输出为短视频预览用途，已固定 480px 宽 / 12fps 控制体积。</li>
+      <li>单个文件可在列表中直接下载；全部完成后点击「打包下载 ZIP」可一次性保存所有结果。</li>
+    </ul>
+  </div>
+  <div class="note">
+    <h3>支持格式一览</h3>
+    <div>
+      <span class="tag">输入图片：PNG JPG JPEG WEBP GIF BMP AVIF SVG ICO JFIF</span>
+      <span class="tag">相机 RAW：NEF NRW CR2 CR3 ARW DNG RAF ORF RW2 PEF SRW X3F ERF MRW…</span>
+      <span class="tag">输出图片：PNG JPG WEBP</span>
+      <span class="tag">输入视频：MP4 WEBM MOV MKV AVI M4V FLV WMV TS 3GP MPEG</span>
+      <span class="tag">输出视频：MP4 WEBM MOV MKV AVI GIF</span>
+      <span class="tag">音频提取：MP3</span>
+    </div>
+  </div>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+/* ============================================================
+ * 批量格式转换工坊
+ * 图片：Canvas 本地编码  视频：FFmpeg.wasm 本地编码
+ * ============================================================ */
+'use strict';
+
+/* ---------- 常量 ---------- */
+const RAW_EXT = ['nef','nrw','cr2','cr3','crw','arw','srw','sr2','srf','dng','rw2','pef','orf','raf','kdc','erf','mrw','x3f','3fr','mef','iiq'];
+const IMG_INPUT_EXT = ['png','jpg','jpeg','webp','gif','bmp','avif','ico','svg','jfif','tif','tiff','apng', ...RAW_EXT];
+const VID_INPUT_EXT = ['mp4','webm','mov','mkv','avi','m4v','flv','wmv','ts','3gp','ogv','mpeg','mpg','mts','vob'];
+const IMG_MIME = { png:'image/png', jpg:'image/jpeg', webp:'image/webp' };
+const VID_MIME = { mp4:'video/mp4', webm:'video/webm', mov:'video/quicktime', mkv:'video/x-matroska', avi:'video/x-msvideo', gif:'image/gif', mp3:'audio/mpeg' };
+const FF_CORE = 'https://fastly.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd/ffmpeg-core.js';
+
+/* ---------- 状态 ---------- */
+const state = {
+  image: { items: [], converting: false },
+  video: { items: [], converting: false, ffmpeg: null, ffmpegLoading: null }
+};
+
+/* ---------- 工具 ---------- */
+const $ = s => document.querySelector(s);
+const extOf = name => (name.split('.').pop() || '').toLowerCase();
+const baseOf = name => name.replace(/\.[^.]+$/, '');
+function fmtSize(b){
+  if (b == null) return '-';
+  if (b < 1024) return b + ' B';
+  if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB';
+  if (b < 1024*1024*1024) return (b/1024/1024).toFixed(1) + ' MB';
+  return (b/1024/1024/1024).toFixed(2) + ' GB';
+}
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._tm); t._tm = setTimeout(()=>t.classList.remove('show'), 2200);
+}
+function saveBlob(blob, filename){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 4000);
+}
+function classifyFile(file){
+  const ext = extOf(file.name);
+  if (IMG_INPUT_EXT.includes(ext)) return 'image';
+  if (VID_INPUT_EXT.includes(ext)) return 'video';
+  if ((file.type||'').startsWith('image/')) return 'image';
+  if ((file.type||'').startsWith('video/') || (file.type||'').startsWith('audio/')) return 'video';
+  return 'unknown';
+}
+
+/* ---------- Tab 切换 ---------- */
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.toggle('active', b===btn));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active', p.id === 'panel-' + btn.dataset.tab));
+  });
+});
+
+/* ---------- 文件添加 ---------- */
+function addFiles(kind, fileList){
+  const arr = Array.from(fileList || []);
+  if (!arr.length) return;
+  const st = state[kind];
+  let added = 0, rejected = 0;
+  arr.forEach(file=>{
+    const k = classifyFile(file);
+    if (k !== kind && !(kind==='video' && k==='unknown')) { rejected++; return; }
+    const item = {
+      id: Math.random().toString(36).slice(2,10),
+      file, kind,
+      name: file.name, size: file.size,
+      inExt: extOf(file.name),
+      raw: RAW_EXT.includes(extOf(file.name)),
+      status: 'queued', progress: 0,
+      blob: null, outName: null, outSize: null, error: '',
+      thumbUrl: (kind==='image' && !RAW_EXT.includes(extOf(file.name))) ? URL.createObjectURL(file) : null
+    };
+    st.items.push(item); added++;
+  });
+  render(kind);
+  toast(`已添加 ${added} 个文件${rejected ? `，跳过 ${rejected} 个类型不符文件` : ''}`);
+}
+
+function bindDropzone(kind, dzId, inputId){
+  const dz = $(dzId), input = $(inputId);
+  dz.addEventListener('click', ()=>input.click());
+  input.addEventListener('change', ()=>{ addFiles(kind, input.files); input.value=''; });
+  ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev, e=>{ e.preventDefault(); dz.classList.add('over'); }));
+  ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev, e=>{ e.preventDefault(); dz.classList.remove('over'); }));
+  dz.addEventListener('drop', e=>addFiles(kind, e.dataTransfer.files));
+}
+bindDropzone('image', '#dzImage', '#imgInput');
+bindDropzone('video', '#dzVideo', '#vidInput');
+/* 整页拖放兜底：阻止浏览器默认打开文件 */
+['dragover','drop'].forEach(ev=>window.addEventListener(ev, e=>e.preventDefault()));
+
+/* ---------- 渲染 ---------- */
+function statusText(it){
+  switch(it.status){
+    case 'queued': return '等待转换';
+    case 'working': return '转换中 ' + Math.round(it.progress) + '%';
+    case 'done': return '已完成';
+    case 'error': return '失败：' + (it.error || '未知错误');
+  }
+  return '';
+}
+function render(kind){
+  const st = state[kind];
+  const list = kind==='image' ? $('#listImg') : $('#listVid');
+  const empty = kind==='image' ? $('#emptyImg') : $('#emptyVid');
+  const stat = kind==='image' ? $('#statImg') : $('#statVid');
+  empty.style.display = st.items.length ? 'none' : 'block';
+
+  const done = st.items.filter(i=>i.status==='done').length;
+  const working = st.items.filter(i=>i.status==='working').length;
+  const errored = st.items.filter(i=>i.status==='error').length;
+  const totalBytes = st.items.reduce((s,i)=>s+i.size,0);
+  stat.innerHTML = `<span>共 <b>${st.items.length}</b> 个文件</span>` +
+    `<span>待转 <b>${st.items.length - done - working - errored}</b></span>` +
+    `<span>完成 <b style="color:var(--ok)">${done}</b></span>` +
+    (working ? `<span>处理中 <b style="color:var(--warn)">${working}</b></span>` : '') +
+    (errored ? `<span>失败 <b style="color:var(--err)">${errored}</b></span>` : '') +
+    `<span>总大小 <b>${fmtSize(totalBytes)}</b></span>`;
+
+  list.innerHTML = st.items.map(it=>{
+    const thumb = it.kind==='image'
+      ? (it.raw ? `<div class="thumb">📷</div>` : `<img class="thumb" src="${it.thumbUrl}" alt="">`)
+      : `<div class="thumb">🎬</div>`;
+    const fmtBadge = it.outName ? `<span class="fmt">→ ${extOf(it.outName).toUpperCase()}</span>` : `<span class="fmt">→ ${it.targetExt ? it.targetExt.toUpperCase() : '?'}</span>`;
+    const pct = Math.round(it.progress);
+    const pbar = `<div class="pbar"><i style="width:${it.status==='done'?100:pct}%"></i></div>`;
+    const outInfo = it.status==='done'
+      ? `<div class="sub">${fmtSize(it.outSize)}</div>`
+      : (it.status==='working' ? `<div class="sub">${pbar}</div>` : `<div class="sub">${fmtSize(it.size)}</div>`);
+    const dlBtn = it.status==='done'
+      ? `<button class="mini" data-act="dl" data-id="${it.id}">下载</button>`
+      : `<button class="mini" disabled>下载</button>`;
+    const rmBtn = `<button class="mini" data-act="rm" data-id="${it.id}">移除</button>`;
+    return `<div class="row" data-id="${it.id}">
+      ${thumb}
+      <div class="meta">
+        <div class="name" title="${it.name}">${it.name}</div>
+        <div class="sub">${it.inExt.toUpperCase()} · ${fmtSize(it.size)}</div>
+      </div>
+      ${fmtBadge}
+      <div class="status ${it.status}">${statusText(it)}</div>
+      <div>${outInfo}</div>
+      <div class="row-actions">${dlBtn}${rmBtn}</div>
+    </div>`;
+  }).join('');
+
+  const cBtn = kind==='image' ? $('#btnConvertImg') : $('#btnConvertVid');
+  cBtn.disabled = st.converting || !st.items.some(i=>i.status==='queued');
+  const zBtn = kind==='image' ? $('#btnZipImg') : $('#btnZipVid');
+  zBtn.disabled = !st.items.some(i=>i.status==='done');
+}
+
+/* 行内操作（事件委托） */
+['#listImg','#listVid'].forEach(sel=>{
+  $(sel).addEventListener('click', async e=>{
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const kind = sel === '#listImg' ? 'image' : 'video';
+    const item = state[kind].items.find(i=>i.id === btn.dataset.id);
+    if (!item) return;
+    if (btn.dataset.act === 'rm') removeItem(kind, item);
+    if (btn.dataset.act === 'dl' && item.blob) saveBlob(item.blob, item.outName);
+  });
+});
+function removeItem(kind, item){
+  if (item.thumbUrl) URL.revokeObjectURL(item.thumbUrl);
+  if (item.blobUrl) URL.revokeObjectURL(item.blobUrl);
+  state[kind].items = state[kind].items.filter(i=>i.id !== item.id);
+  render(kind);
+}
+
+/* ---------- RAW 解码引擎（flashraw，懒加载、本地运行） ---------- */
+let _rawMod = null, _rawLoading = null;
+async function ensureRaw(){
+  if (_rawMod) return _rawMod;
+  if (_rawLoading) return _rawLoading;
+  _rawLoading = (async ()=>{
+    const mod = await import('https://fastly.jsdelivr.net/npm/flashraw@0.7.0/dist/browser.js');
+    await mod.init({ baseUrl: 'https://fastly.jsdelivr.net/npm/flashraw@0.7.0/dist/' });
+    _rawMod = mod;
+    return mod;
+  })();
+  return _rawLoading;
+}
+
+/* ---------- 图片转换（含 RAW 解码） ---------- */
+async function convertImageItem(it){
+  const fmt = $('#imgFormat').value;
+  const quality = parseFloat($('#imgQuality').value);
+  const scale = parseFloat($('#imgScale').value);
+  it.targetExt = fmt;
+  it.status = 'working'; it.progress = 5; render('image');
+
+  try{
+    let srcW, srcH, srcCanvas = null, srcImg = null;
+
+    if (it.raw){
+      const mod = await ensureRaw();
+      it.progress = 15; render('image');
+      const raw = await mod.FlashRaw.open(it.file);
+      try{
+        const frame = await raw.decode({ output: 'rgba8' });
+        const imgData = frame.toImageData
+          ? frame.toImageData()
+          : new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height);
+        srcCanvas = document.createElement('canvas');
+        srcCanvas.width = imgData.width; srcCanvas.height = imgData.height;
+        srcCanvas.getContext('2d').putImageData(imgData, 0, 0);
+        srcW = imgData.width; srcH = imgData.height;
+      } finally {
+        try { raw.close(); } catch(e){}
+      }
+    } else {
+      srcImg = await new Promise((resolve, reject)=>{
+        const el = new Image();
+        el.onload = ()=>resolve(el);
+        el.onerror = ()=>reject(new Error('浏览器无法解码该图片'));
+        el.src = URL.createObjectURL(it.file);
+        setTimeout(()=>{ if(!el.complete) reject(new Error('图片加载超时')); }, 15000);
+      });
+      srcW = srcImg.naturalWidth; srcH = srcImg.naturalHeight;
+    }
+
+    let w = Math.round(srcW * scale);
+    let h = Math.round(srcH * scale);
+    const MAX = 8192;
+    if (w > MAX || h > MAX){ const k = MAX/Math.max(w,h); w=Math.round(w*k); h=Math.round(h*k); }
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (fmt === 'jpg'){ ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,w,h); }
+    if (srcImg){
+      ctx.drawImage(srcImg, 0, 0, w, h);
+      URL.revokeObjectURL(srcImg.src);
+    } else {
+      ctx.drawImage(srcCanvas, 0, 0, w, h);
+    }
+    it.progress = 70;
+    const mime = IMG_MIME[fmt];
+    const blob = await new Promise((resolve,reject)=>{
+      canvas.toBlob(b=> b ? resolve(b) : reject(new Error('编码失败')), mime, fmt==='png' ? undefined : quality);
+    });
+    it.blob = blob;
+    it.outName = uniqueName(state.image.items, baseOf(it.name) + '.' + fmt);
+    it.outSize = blob.size;
+    it.status = 'done'; it.progress = 100;
+  }catch(err){
+    it.status = 'error';
+    it.error = (err && err.message) ? String(err.message).slice(0,90) : '转换失败（RAW 不支持或文件损坏）';
+  }
+  render('image');
+}
+
+/* ---------- 视频转换（FFmpeg.wasm 0.12 单线程引擎，主线程本地运行） ---------- */
+let _coreScriptPromise = null;
+function loadCoreScript(){
+  if (_coreScriptPromise) return _coreScriptPromise;
+  _coreScriptPromise = new Promise((resolve, reject)=>{
+    const s = document.createElement('script');
+    s.src = FF_CORE; s.async = true;
+    s.onload = ()=>resolve();
+    s.onerror = ()=>reject(new Error('引擎脚本下载失败，请检查网络后重试'));
+    document.head.appendChild(s);
+  });
+  return _coreScriptPromise;
+}
+async function ensureFFmpeg(){
+  const st = state.video;
+  if (st.ffmpeg) return st.ffmpeg;
+  if (st.ffmpegLoading) return st.ffmpegLoading;
+  st.ffmpegLoading = (async ()=>{
+    await loadCoreScript();
+    if (typeof window.createFFmpegCore !== 'function') throw new Error('转换引擎初始化失败，请刷新重试');
+    const wasmUrl = FF_CORE.replace(/\.js$/, '.wasm');
+    const mainUrl = FF_CORE + '#' + btoa(JSON.stringify({ wasmURL: wasmUrl }));
+    const core = await window.createFFmpegCore({
+      mainScriptUrlOrBlob: mainUrl,
+      print(){}, printErr(){}
+    });
+    core.setLogger(()=>{});
+    core.setProgress(({progress})=>{
+      const it = st.items.find(i=>i.status === 'working');
+      if (it && typeof progress === 'number' && progress >= 0){
+        it.progress = 12 + progress * 84;
+        render('video');
+      }
+    });
+    st.ffmpeg = core;
+    return core;
+  })();
+  return st.ffmpegLoading;
+}
+
+function videoArgs(it, outName){
+  const fmt = it.targetExt;
+  const crf = parseInt($('#vidCrf').value, 10);
+  const scale = parseFloat($('#vidScale').value);
+  const inName = 'in_' + it.id + '.' + (it.inExt || 'mp4');
+  const vf = scale < 1
+    ? `scale=trunc(iw*${scale}/2)*2:trunc(ih*${scale}/2)*2`
+    : null;
+  const args = ['-i', inName];
+  if (fmt === 'mp4'){
+    if (vf) args.push('-vf', vf);
+    args.push('-c:v','libx264','-preset','veryfast','-crf',String(crf),'-pix_fmt','yuv420p','-c:a','aac','-b:a','128k', outName);
+  } else if (fmt === 'webm'){
+    if (vf) args.push('-vf', vf);
+    args.push('-c:v','libvpx','-b:v','1M','-c:a','libopus','-b:a','96k', outName);
+  } else if (fmt === 'mov'){
+    if (vf) args.push('-vf', vf);
+    args.push('-c:v','libx264','-preset','veryfast','-crf',String(crf),'-pix_fmt','yuv420p','-c:a','aac', outName);
+  } else if (fmt === 'mkv'){
+    if (vf) args.push('-vf', vf);
+    args.push('-c:v','libx264','-crf',String(crf),'-c:a','aac', outName);
+  } else if (fmt === 'avi'){
+    if (vf) args.push('-vf', vf);
+    args.push('-c:v','mpeg4','-q:v','5','-c:a','libmp3lame','-q:a','3', outName);
+  } else if (fmt === 'gif'){
+    const gf = 'fps=12,scale=480:-1:flags=lanczos' + (scale < 1 ? `,scale=trunc(iw*${scale}/2)*2:-2` : '');
+    args.push('-vf', gf, '-loop','0', outName);
+  } else if (fmt === 'mp3'){
+    args.push('-vn','-c:a','libmp3lame','-q:a','2', outName);
+  }
+  return { inName, args };
+}
+
+async function convertVideoItem(it){
+  const fmt = $('#vidFormat').value;
+  it.targetExt = fmt;
+  it.status = 'working'; it.progress = 2; render('video');
+  try{
+    it.progress = 4; render('video');
+    const core = await ensureFFmpeg();
+
+    const outName = 'out_' + it.id + '.' + fmt;
+    const { inName, args } = videoArgs(it, outName);
+
+    const data = new Uint8Array(await it.file.arrayBuffer());
+    core.FS.writeFile(inName, data);
+    it.progress = 12; render('video');
+
+    core.exec(...args);
+    core.reset();
+
+    let out;
+    try { out = core.FS.readFile(outName); }
+    catch(e){ throw new Error('输出文件未生成（编码不兼容或源文件损坏）'); }
+    try { core.FS.unlink(inName); } catch(e){}
+    try { core.FS.unlink(outName); } catch(e){}
+
+    const blob = new Blob([out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength)], { type: VID_MIME[fmt] || 'application/octet-stream' });
+    it.blob = blob;
+    it.outName = uniqueName(state.video.items, baseOf(it.name) + '.' + fmt);
+    it.outSize = blob.size;
+    it.status = 'done'; it.progress = 100;
+  }catch(err){
+    it.status = 'error';
+    it.error = (err && err.message) ? String(err.message).slice(0,90) : '转换失败（编码不兼容或文件过大）';
+  }
+  render('video');
+}
+
+function uniqueName(items, name){
+  const names = new Set(items.map(i=>i.outName).filter(Boolean));
+  if (!names.has(name)) return name;
+  const b = baseOf(name), e = extOf(name);
+  let n = 2;
+  while (names.has(`${b} (${n}).${e}`)) n++;
+  return `${b} (${n}).${e}`;
+}
+
+/* ---------- 队列 ---------- */
+async function runQueue(kind){
+  const st = state[kind];
+  if (st.converting) return;
+  st.converting = true; render(kind);
+  try{
+    for (const it of st.items){
+      if (it.status !== 'queued') continue;
+      if (kind === 'image') await convertImageItem(it);
+      else await convertVideoItem(it);
+    }
+  }finally{
+    st.converting = false; render(kind);
+  }
+}
+
+/* ---------- 按钮 ---------- */
+$('#btnConvertImg').addEventListener('click', ()=>{ if(!state.image.converting) runQueue('image'); });
+$('#btnConvertVid').addEventListener('click', ()=>{ if(!state.video.converting) runQueue('video'); });
+
+$('#btnClearImg').addEventListener('click', ()=>{ state.image.items.forEach(i=>{ if(i.thumbUrl) URL.revokeObjectURL(i.thumbUrl); }); state.image.items = []; render('image'); });
+$('#btnClearVid').addEventListener('click', ()=>{ state.video.items = []; render('video'); });
+
+/* 画质 / CRF 标签 */
+$('#imgQuality').addEventListener('input', e=>{ $('#imgQualityVal').textContent = parseFloat(e.target.value).toFixed(2); });
+$('#vidCrf').addEventListener('input', e=>{ $('#vidCrfVal').textContent = e.target.value; });
+
+/* ---------- ZIP 打包 ---------- */
+async function downloadZip(kind){
+  const st = state[kind];
+  const done = st.items.filter(i=>i.status==='done' && i.blob);
+  if (!done.length){ toast('暂无可打包的已完成文件'); return; }
+  if (typeof JSZip === 'undefined'){ toast('ZIP 组件未加载，请检查网络后刷新'); return; }
+  toast('正在打包 ZIP…');
+  const zip = new JSZip();
+  const used = {};
+  done.forEach(it=>{
+    let name = it.outName;
+    if (used[name]){ used[name]++; name = baseOf(name) + ' (' + used[name] + ').' + extOf(name); }
+    used[it.outName] = (used[it.outName]||0) + 1;
+    zip.file(name, it.blob);
+  });
+  const blob = await zip.generateAsync({ type:'blob' });
+  saveBlob(blob, kind==='image' ? '图片批量转换结果.zip' : '视频批量转换结果.zip');
+  toast('ZIP 已生成并开始下载');
+}
+$('#btnZipImg').addEventListener('click', ()=>downloadZip('image'));
+$('#btnZipVid').addEventListener('click', ()=>downloadZip('video'));
+
+/* 初始渲染 */
+render('image'); render('video');
+</script>
+</body>
+</html>
